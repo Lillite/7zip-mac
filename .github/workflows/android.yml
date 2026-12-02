@@ -42,7 +42,8 @@ jobs:
           TC="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
           ls "$TC" | grep -E "android${API}-clang\+\+$"
           # LIB2: bionic has no separate libpthread. Upstream -Werror/-Weverything are for their own compilers.
-          COMMON="LIB2=-ldl CFLAGS_WARN= CFLAGS_WARN_WALL=-Wall"
+          # -static-libstdc++: the app ships 7zz alone, without libc++_shared.so.
+          COMMON="LIB2=-ldl CFLAGS_WARN= CFLAGS_WARN_WALL=-Wall LDFLAGS_STATIC_3=-static-libstdc++"
           make -j"$(nproc)" -f ../../cmpl_clang_arm64.mak O=b/a64 $COMMON \
             CC="$TC/aarch64-linux-android${API}-clang" CXX="$TC/aarch64-linux-android${API}-clang++"
           make -j"$(nproc)" -f ../../cmpl_clang.mak O=b/a32 $COMMON \
@@ -55,6 +56,12 @@ jobs:
           cp b/a32/7zz "$J/armeabi-v7a/lib7zz.so"
           cp b/x64/7zz "$J/x86_64/lib7zz.so"
           file "$J"/*/lib7zz.so
+          for f in "$J"/*/lib7zz.so; do
+            "$TC/llvm-readelf" -d "$f" | grep NEEDED
+            if "$TC/llvm-readelf" -d "$f" | grep NEEDED | grep -qv -E "lib(c|m|dl)\.so"; then
+              echo "$f needs a library that Android does not provide"; exit 1
+            fi
+          done
           ls -la "$J"/*/lib7zz.so
 
       - name: Licence text
