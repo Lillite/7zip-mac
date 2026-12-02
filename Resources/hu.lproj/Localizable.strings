@@ -76,3 +76,5 @@
 "settings.language" = "Nyelv";
 "settings.system" = "Rendszer alapértelmezése";
 "nav.up" = "Szülőmappa";
+"add.confirm" = "Hozzáadsz %d elemet ehhez: „%@”?";
+"side.clear" = "Előzmények törlése";

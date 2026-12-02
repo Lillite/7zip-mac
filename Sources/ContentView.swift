@@ -87,6 +87,16 @@ struct ContentView: View {
         } message: {
             Text(L("del.msg"))
         }
+        .confirmationDialog(
+            LF("add.confirm", m.pendingAdd?.count ?? 0, m.archiveURL?.lastPathComponent ?? ""),
+            isPresented: Binding(get: { m.pendingAdd != nil }, set: { if !$0 { m.pendingAdd = nil } })
+        ) {
+            Button(L("tb.add")) {
+                if let urls = m.pendingAdd { m.addToArchive(urls) }
+                m.pendingAdd = nil
+            }
+            Button(L("cancel"), role: .cancel) { m.pendingAdd = nil }
+        }
         .id(lang)
     }
 
@@ -140,6 +150,9 @@ struct Sidebar: View {
                             .help(u.path)
                             .tag(u as URL?)
                     }
+                }
+                .contextMenu {
+                    Button(L("side.clear")) { m.clearRecents() }
                 }
             }
         }

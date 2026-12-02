@@ -35,8 +35,8 @@ iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 rm -rf "$ICONSET"
 
 # Ad-hoc signature (no Apple Developer ID)
-codesign --force --sign - "$APP/Contents/MacOS/7zz"
-codesign --force --sign - "$APP"
+codesign --force --options runtime --sign - "$APP/Contents/MacOS/7zz"
+codesign --force --options runtime --sign - "$APP"
 codesign --verify --verbose "$APP"
 
 # DMG: app + shortcut to /Applications
@@ -47,4 +47,5 @@ ln -s /Applications "$STAGE/Applications"
 DMG="$OUT/7-Zip-$VERSION-arm64.dmg"
 hdiutil create -volname "7-Zip" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
 rm -rf "$STAGE"
+shasum -a 256 "$DMG" | tee "$DMG.sha256"
 echo "Built $DMG"

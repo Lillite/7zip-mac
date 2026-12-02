@@ -76,3 +76,5 @@
 "settings.language" = "언어";
 "settings.system" = "시스템 기본값";
 "nav.up" = "상위 폴더";
+"add.confirm" = "항목 %d개를 “%@”에 추가할까요?";
+"side.clear" = "기록 지우기";

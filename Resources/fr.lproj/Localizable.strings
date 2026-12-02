@@ -76,3 +76,5 @@
 "settings.language" = "Langue";
 "settings.system" = "Langue du système";
 "nav.up" = "Dossier parent";
+"add.confirm" = "Ajouter %d élément(s) à « %@ » ?";
+"side.clear" = "Effacer l'historique";

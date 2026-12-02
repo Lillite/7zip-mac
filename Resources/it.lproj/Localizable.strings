@@ -76,3 +76,5 @@
 "settings.language" = "Lingua";
 "settings.system" = "Lingua di sistema";
 "nav.up" = "Cartella superiore";
+"add.confirm" = "Aggiungere %d elementi a “%@”?";
+"side.clear" = "Cancella cronologia";

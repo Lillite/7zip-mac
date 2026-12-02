@@ -76,3 +76,5 @@
 "settings.language" = "Language";
 "settings.system" = "System default";
 "nav.up" = "Enclosing folder";
+"add.confirm" = "Add %d item(s) to “%@”?";
+"side.clear" = "Clear history";

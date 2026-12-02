@@ -9,17 +9,26 @@ on:
 
 env:
   SEVENZIP_TAG: "26.06"
+  # Commit of the 26.06 tag in ip7z/7zip; the build fails if the tag ever points elsewhere.
+  SEVENZIP_COMMIT: "d3296e39e1f1f92c7b41c0c3848e65640428d42d"
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: macos-15
-    permissions:
-      contents: write
+    outputs:
+      version: ${{ steps.v.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
-      - name: Fetch 7-Zip source
-        run: git clone --depth 1 --branch "$SEVENZIP_TAG" https://github.com/ip7z/7zip upstream
+      - name: Fetch 7-Zip source (pinned commit)
+        run: |
+          git clone --depth 1 --branch "$SEVENZIP_TAG" https://github.com/ip7z/7zip upstream
+          test "$(git -C upstream rev-parse HEAD)" = "$SEVENZIP_COMMIT"
 
       - name: Build 7zz (arm64)
         working-directory: upstream/CPP/7zip/Bundles/Alone2
@@ -39,6 +48,16 @@ jobs:
           LICENSE_FILE: upstream/DOC/License.txt
         run: scripts/build-app.sh upstream/CPP/7zip/Bundles/Alone2/b/m_arm64/7zz "${{ steps.v.outputs.version }}" "$SEVENZIP_TAG"
 
+      - name: Check password-on-stdin and hardened runtime
+        run: |
+          SZ=build/7-Zip.app/Contents/MacOS/7zz
+          mkdir -p t && echo secret-data > t/a.txt
+          printf 'pw-123\n' | "$SZ" a -p -mhe=on -bso0 build/enc.7z ./t/a.txt
+          if "$SZ" l build/enc.7z < /dev/null; then echo "listing should need a password"; exit 1; fi
+          printf 'pw-123\npw-123\npw-123\n' | "$SZ" t -bso0 build/enc.7z
+          printf 'pw-123\npw-123\npw-123\n' | "$SZ" l -slt build/enc.7z | grep -q "Path = a.txt"
+          codesign -dv build/7-Zip.app 2>&1 | grep -q "flags=.*runtime"
+
       - name: Smoke test (launch with a sample archive, screenshot)
         continue-on-error: true
         run: |
@@ -55,33 +74,55 @@ jobs:
           done
           defaults delete io.github.lillite.sevenzip-mac || true
 
-      - name: Publish screenshots to ci-preview branch
-        if: github.event_name == 'push'
-        continue-on-error: true
-        run: |
-          mkdir preview && cp build/screenshot-*.png build/*.dmg preview/ && cd preview
-          git init -q -b ci-preview
-          git -c user.name=ci -c user.email=ci@localhost add . 
-          git -c user.name=ci -c user.email=ci@localhost commit -qm "Screenshots for $GITHUB_SHA"
-          git push -f "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" ci-preview
-
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: 7-Zip-macOS-arm64
           path: |
             build/*.dmg
+            build/*.dmg.sha256
             build/screenshot-*.png
           if-no-files-found: error
 
-      - name: Release (tag, or new VERSION on main)
-        if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main')
+  publish:
+    # Runs no built code; only this job can write to the repository.
+    needs: build
+    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: 7-Zip-macOS-arm64
+          path: out
+
+      - name: Publish build preview to ci-preview branch
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v${{ steps.v.outputs.version }}"
+          mkdir preview && cp out/* preview/ && cd preview
+          git init -q -b ci-preview
+          git -c user.name=ci -c user.email=ci@localhost add .
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "Build preview for $GITHUB_SHA"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/$GITHUB_REPOSITORY" ci-preview
+
+      - name: Release (tag, or new VERSION on main)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          TAG="v$VERSION"
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists, skipping"
             exit 0
           fi
-          gh release create "$TAG" build/*.dmg --target "$GITHUB_SHA" --title "7-Zip pour macOS $TAG" \
-            --notes "7-Zip $SEVENZIP_TAG, Apple Silicon (arm64), macOS 13 ou plus récent. Glisser 7-Zip dans Applications, puis au premier lancement : Réglages Système › Confidentialité et sécurité › Ouvrir quand même."
+          SUM="$(cut -d' ' -f1 out/*.dmg.sha256)"
+          printf '%s\n' \
+            "7-Zip $SEVENZIP_TAG, Apple Silicon (arm64), macOS 13 ou plus récent." \
+            "" \
+            "Installation : glisser 7-Zip dans Applications. Au premier lancement, macOS bloque l'app (non notariée) : Réglages Système › Confidentialité et sécurité › Ouvrir quand même." \
+            "" \
+            "SHA-256 du DMG : \`$SUM\`" > notes.md
+          gh release create "$TAG" out/*.dmg out/*.dmg.sha256 --target "$GITHUB_SHA" --title "7-Zip pour macOS $TAG" --notes-file notes.md

@@ -108,8 +108,11 @@ final class ArchiveModel: ObservableObject {
     @Published var progressTitle = ""
     @Published var progressDetail = ""
     @Published var recents: [URL] = []
+    @Published var pendingAdd: [URL]?
 
     var password: String?
+    /// True when the archive listing itself needed the password (7z with encrypted headers).
+    private var headersEncrypted = false
     private var job: SZJob?
     private var pending: (() -> Void)?
 
@@ -142,10 +145,16 @@ final class ArchiveModel: ObservableObject {
 
     func prop(_ k: String) -> String? { props.first { $0.0 == k }?.1 }
 
-    private var pwArgs: [String] {
-        if let p = password, !p.isEmpty { return ["-p" + p] }
-        return []
+    /// Switches for commands that write the archive: keep new data (and headers) encrypted.
+    private var updateCryptoArgs: [String] {
+        guard password != nil else { return [] }
+        var a = ["-p"]
+        if prop("Type") == "7z" && headersEncrypted { a.append("-mhe=on") }
+        if prop("Type") == "zip" { a.append("-mem=AES256") }
+        return a
     }
+
+    private var quarantine: Data? { archiveURL.flatMap { Quarantine.value(of: $0) } }
 
     private func entries(for ids: Set<String>) -> [Entry] {
         allEntries.filter { ids.contains($0.id) }
@@ -189,12 +198,13 @@ final class ArchiveModel: ObservableObject {
 
     func cancelJob() { job?.cancel() }
 
-    private func perform(_ titleKey: String, _ args: [String], sheetProgress: Bool = true) async -> SZResult {
+    private func perform(_ titleKey: String, _ args: [String], sheetProgress: Bool = true,
+                         password pw: String? = nil) async -> SZResult {
         progress = 0
         progressTitle = L(titleKey)
         progressDetail = ""
         if sheetProgress { sheet = .progress } else { busy = true }
-        let j = SZJob(args)
+        let j = SZJob(args, password: pw ?? password)
         j.onProgress = { [weak self] p, d in
             Task { @MainActor in
                 self?.progress = p
@@ -225,6 +235,11 @@ final class ArchiveModel: ObservableObject {
         return true
     }
 
+    func clearRecents() {
+        recents = []
+        UserDefaults.standard.removeObject(forKey: "recents")
+    }
+
     private func addRecent(_ url: URL) {
         recents.removeAll { $0 == url }
         recents.insert(url, at: 0)
@@ -239,7 +254,7 @@ final class ArchiveModel: ObservableObject {
         if urls.count == 1, isArchive(urls[0]), fromFinder || archiveURL == nil {
             open(urls[0])
         } else if archiveURL != nil && !fromFinder {
-            addToArchive(urls)
+            pendingAdd = urls
         } else {
             sheet = .add(urls)
         }
@@ -285,9 +300,11 @@ final class ArchiveModel: ObservableObject {
     func open(_ url: URL, keepPassword: Bool = false) {
         if !keepPassword { password = nil }
         Task {
-            let r = await perform("tb.open", ["l", "-slt", "-sccUTF-8"] + pwArgs + ["--", url.path], sheetProgress: false)
+            let r = await perform("tb.open", ["l", "-slt", "-sccUTF-8", "--", url.path], sheetProgress: false)
             guard check(r, retry: { [weak self] in self?.open(url, keepPassword: true) }) else { return }
             let listing = SevenZipParser.parse(r.out)
+            if url != archiveURL { TempArea.clean() }
+            headersEncrypted = keepPassword && password != nil
             load(listing, url: url)
         }
     }
@@ -334,7 +351,7 @@ final class ArchiveModel: ObservableObject {
         guard let a = archiveURL else { return }
         let path = currentPath
         Task {
-            let r = await perform("tb.open", ["l", "-slt", "-sccUTF-8"] + pwArgs + ["--", a.path], sheetProgress: false)
+            let r = await perform("tb.open", ["l", "-slt", "-sccUTF-8", "--", a.path], sheetProgress: false)
             guard r.ok else { return }
             load(SevenZipParser.parse(r.out), url: a)
             if children[path] != nil { currentPath = path }
@@ -342,6 +359,8 @@ final class ArchiveModel: ObservableObject {
     }
 
     func closeArchive() {
+        TempArea.clean()
+        headersEncrypted = false
         archiveURL = nil
         allEntries = []
         children = [:]
@@ -368,31 +387,46 @@ final class ArchiveModel: ObservableObject {
             return
         }
         for e in items where !e.isFolder {
-            Task {
-                if let url = await extractToTemp(e) { NSWorkspace.shared.open(url) }
-            }
+            Task { await openFromArchive(e) }
         }
     }
 
     // MARK: - Operations
 
+    /// Opens a file from the archive with its default app. Anything that could run code
+    /// is only revealed in the Finder, where Gatekeeper and the quarantine flag apply.
+    func openFromArchive(_ e: Entry) async {
+        if e.encrypted && password == nil {
+            askPassword(wrong: false) { [weak self] in Task { await self?.openFromArchive(e) } }
+            return
+        }
+        guard let url = await extractToTemp(e) else { return }
+        if isExecutableLike(url) {
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        } else {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
     func extractToTemp(_ e: Entry) async -> URL? {
         guard let a = archiveURL else { return nil }
-        if e.encrypted && password == nil {
-            askPassword(wrong: false) { [weak self] in
-                Task { if let u = await self?.extractToTemp(e) { NSWorkspace.shared.open(u) } }
-            }
+        if e.encrypted && password == nil { return nil }
+        let dir = TempArea.root.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true,
+                                                    attributes: [.posixPermissions: 0o700])
+        } catch {
             return nil
         }
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("7zip-mac", isDirectory: true)
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let q = quarantine
         let r = await perform("prog.extracting",
-                              ["x", "-o" + dir.path, "-y", "-spd", "-sccUTF-8", "-bso0"] + pwArgs + ["--", a.path, e.path],
+                              ["x", "-o" + dir.path, "-y", "-spd", "-sccUTF-8", "-bso0", "--", a.path, e.path],
                               sheetProgress: false)
         guard check(r, retry: {}) else { return nil }
-        return dir.appendingPathComponent(e.path)
+        guard let out = TempArea.contained(e.path, in: dir),
+              FileManager.default.fileExists(atPath: out.path) else { return nil }
+        if let q { Quarantine.apply(q, to: out) }
+        return out
     }
 
     func dragProvider(_ e: Entry) -> NSItemProvider {
@@ -427,11 +461,30 @@ final class ArchiveModel: ObservableObject {
             askPassword(wrong: false) { [weak self] in self?.extract(o, password: "") }
             return
         }
+        let fm = FileManager.default
+        let destExisted = fm.fileExists(atPath: o.dest.path)
+        let q = quarantine
+        // What this extraction writes, to tag it with the archive's quarantine flag.
+        let scope = paths.isEmpty ? (children[""] ?? []) : entries(for: Set(paths))
+        let targets: [String] = o.fullPaths
+            ? scope.map(\.path)
+            : allEntries.filter { e in
+                !e.isFolder && (paths.isEmpty || paths.contains { e.path == $0 || e.path.hasPrefix($0 + "/") })
+              }.map(\.name)
         Task {
             let args = [o.fullPaths ? "x" : "e", "-o" + o.dest.path, o.overwrite.flag, "-y",
-                        "-spd", "-sccUTF-8", "-bsp1", "-bso0"] + pwArgs + ["--", a.path] + paths
+                        "-spd", "-sccUTF-8", "-bsp1", "-bso0", "--", a.path] + paths
             let r = await perform("prog.extracting", args)
             guard check(r, retry: { [weak self] in self?.extract(o, password: "") }) else { return }
+            if let q {
+                if !destExisted {
+                    Quarantine.apply(q, to: o.dest)
+                } else {
+                    for t in targets {
+                        if let u = TempArea.contained(t, in: o.dest) { Quarantine.apply(q, to: u) }
+                    }
+                }
+            }
             if o.reveal { NSWorkspace.shared.open(o.dest) }
         }
     }
@@ -443,7 +496,7 @@ final class ArchiveModel: ObservableObject {
             return
         }
         Task {
-            let r = await perform("prog.testing", ["t", "-sccUTF-8", "-bsp1", "-bso0"] + pwArgs + ["--", a.path])
+            let r = await perform("prog.testing", ["t", "-sccUTF-8", "-bsp1", "-bso0", "--", a.path])
             guard check(r, retry: { [weak self] in self?.test() }) else { return }
             showAlert(L("test.title"), L("test.ok"))
         }
@@ -453,7 +506,8 @@ final class ArchiveModel: ObservableObject {
         guard let a = archiveURL, !selection.isEmpty else { return }
         let paths = Array(selection)
         Task {
-            let r = await perform("prog.deleting", ["d", "-spd", "-sccUTF-8", "-bsp1", "-bso0"] + pwArgs + ["--", a.path] + paths)
+            let r = await perform("prog.deleting",
+                                  ["d", "-spd", "-sccUTF-8", "-bsp1", "-bso0"] + updateCryptoArgs + ["--", a.path] + paths)
             guard check(r, retry: { [weak self] in self?.deleteSelected() }) else { return }
             reload()
         }
@@ -461,9 +515,7 @@ final class ArchiveModel: ObservableObject {
 
     func addToArchive(_ urls: [URL]) {
         guard let a = archiveURL, !urls.isEmpty else { return }
-        var args = ["a", "-sccUTF-8", "-bsp1", "-bso0"] + pwArgs
-        if password != nil && prop("Type") == "7z" && allEntries.contains(where: \.encrypted) { args.append("-mhe=on") }
-        args += ["--", a.path] + urls.map(\.path)
+        let args = ["a", "-sccUTF-8", "-bsp1", "-bso0"] + updateCryptoArgs + ["--", a.path] + urls.map(\.path)
         Task {
             let r = await perform("prog.adding", args)
             guard check(r, retry: { [weak self] in self?.addToArchive(urls) }) else { return }
@@ -488,8 +540,9 @@ final class ArchiveModel: ObservableObject {
             }
         }
         if !o.split.isEmpty { args.append("-v" + o.split) }
-        if !o.password.isEmpty && o.format != .tar {
-            args.append("-p" + o.password)
+        let usePassword = !o.password.isEmpty && o.format != .tar
+        if usePassword {
+            args.append("-p") // value is sent on stdin, not on the command line
             if o.format == .sevenZ && o.encryptNames { args.append("-mhe=on") }
             if o.format == .zip { args.append("-mem=AES256") }
         }
@@ -497,7 +550,7 @@ final class ArchiveModel: ObservableObject {
         args += ["--", dest.path] + files.map(\.path)
         let finalDest = dest
         Task {
-            let r = await perform("prog.compressing", args)
+            let r = await perform("prog.compressing", args, password: usePassword ? o.password : "")
             guard check(r, retry: {}) else { return }
             if o.split.isEmpty {
                 NSWorkspace.shared.activateFileViewerSelecting([finalDest])

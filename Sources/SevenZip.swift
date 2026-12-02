@@ -42,10 +42,18 @@ final class SZJob: @unchecked Sendable {
     private var wasCancelled = false
     var onProgress: ((Double, String) -> Void)?
 
-    init(_ args: [String]) {
+    private var stdinPassword: String?
+
+    /// The password is never put on the command line (it would be visible with `ps`).
+    /// Without `-p<value>`, 7zz reads it from standard input whenever it needs it.
+    init(_ args: [String], password: String? = nil) {
         process.executableURL = SZJob.executable
         process.arguments = args
-        process.standardInput = FileHandle.nullDevice
+        if let pw = password, !pw.isEmpty {
+            stdinPassword = pw
+        } else {
+            process.standardInput = FileHandle.nullDevice
+        }
         var env = ProcessInfo.processInfo.environment
         env["LC_ALL"] = "en_US.UTF-8"
         process.environment = env
@@ -109,8 +117,22 @@ final class SZJob: @unchecked Sendable {
                 self.lock.unlock()
                 cont.resume(returning: r)
             }
+            var inPipe: Pipe?
+            if stdinPassword != nil {
+                let p = Pipe()
+                process.standardInput = p
+                inPipe = p
+            }
             do {
                 try process.run()
+                if let p = inPipe, let pw = stdinPassword {
+                    // 7zz may ask more than once (open callback, then extract/update callback).
+                    let line = Data((pw + "\n").utf8)
+                    let h = p.fileHandleForWriting
+                    for _ in 0..<3 { try? h.write(contentsOf: line) }
+                    try? h.close()
+                    stdinPassword = nil
+                }
             } catch {
                 cont.resume(returning: SZResult(code: -1, out: "", err: error.localizedDescription))
             }

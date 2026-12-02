@@ -17,8 +17,17 @@ Configuration requise : Mac Apple Silicon, macOS 13 Ventura ou plus récent.
 1. Télécharger `7-Zip-x.y.z-arm64.dmg` depuis les [Releases](../../releases) (ou les artefacts du workflow *Build macOS app*).
 2. Ouvrir le DMG et glisser **7-Zip** sur le dossier **Applications**.
 3. L'app n'est pas notariée par Apple (signature ad hoc). Au premier lancement, macOS la bloque :
-   ouvrir **Réglages Système › Confidentialité et sécurité** puis cliquer **Ouvrir quand même**.
-   Autre méthode, dans le Terminal : `xattr -dr com.apple.quarantine /Applications/7-Zip.app`
+   cliquer **Terminé**, ouvrir **Réglages Système › Confidentialité et sécurité** puis cliquer **Ouvrir quand même**.
+   Vérifier d'abord que l'empreinte SHA-256 du DMG correspond à celle publiée dans la release
+   (`shasum -a 256 7-Zip-*.dmg`).
+
+## Sécurité
+
+- Les fichiers extraits gardent l'attribut de quarantaine de l'archive téléchargée : Gatekeeper les vérifie comme avec l'Utilitaire d'archive.
+- Un double-clic sur une app, un script ou un exécutable dans une archive l'affiche dans le Finder au lieu de le lancer.
+- Le mot de passe est transmis à 7zz par l'entrée standard, jamais en argument (invisible dans `ps`).
+- Les fichiers ouverts depuis une archive sont extraits dans un dossier temporaire privé, effacé à la fermeture de l'archive et de l'app.
+- Compilation : sources 7-Zip épinglées par commit, actions GitHub épinglées par SHA, droits d'écriture limités au job de publication, hardened runtime.
 
 ## Compiler
 

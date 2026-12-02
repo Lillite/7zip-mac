@@ -76,3 +76,5 @@
 "settings.language" = "语言";
 "settings.system" = "跟随系统";
 "nav.up" = "上级文件夹";
+"add.confirm" = "将 %d 个项目添加到“%@”？";
+"side.clear" = "清除历史记录";

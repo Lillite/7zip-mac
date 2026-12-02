@@ -2,6 +2,16 @@ import AppKit
 import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        // Writing the password to a 7zz that already exited must not kill the app.
+        signal(SIGPIPE, SIG_IGN)
+        TempArea.clean()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        TempArea.clean()
+    }
+
     func application(_ application: NSApplication, open urls: [URL]) {
         Task { @MainActor in ArchiveModel.shared.handleURLs(urls, fromFinder: true) }
     }

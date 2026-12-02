@@ -76,3 +76,5 @@
 "settings.language" = "Idioma";
 "settings.system" = "Idioma del sistema";
 "nav.up" = "Carpeta superior";
+"add.confirm" = "Vols afegir %d element(s) a «%@»?";
+"side.clear" = "Esborra l'historial";

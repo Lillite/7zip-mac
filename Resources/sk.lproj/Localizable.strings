@@ -76,3 +76,5 @@
 "settings.language" = "Jazyk";
 "settings.system" = "Podľa systému";
 "nav.up" = "Nadradený priečinok";
+"add.confirm" = "Pridať položky (%d) do „%@“?";
+"side.clear" = "Vymazať históriu";

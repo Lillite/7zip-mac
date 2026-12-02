@@ -76,3 +76,5 @@
 "settings.language" = "Язык";
 "settings.system" = "Как в системе";
 "nav.up" = "Вверх";
+"add.confirm" = "Добавить объекты (%d) в «%@»?";
+"side.clear" = "Очистить историю";

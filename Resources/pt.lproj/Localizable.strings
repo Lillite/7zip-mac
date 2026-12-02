@@ -76,3 +76,5 @@
 "settings.language" = "Idioma";
 "settings.system" = "Padrão do sistema";
 "nav.up" = "Pasta superior";
+"add.confirm" = "Adicionar %d item(ns) a “%@”?";
+"side.clear" = "Limpar histórico";

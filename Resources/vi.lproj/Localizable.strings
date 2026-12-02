@@ -76,3 +76,5 @@
 "settings.language" = "Ngôn ngữ";
 "settings.system" = "Theo hệ thống";
 "nav.up" = "Thư mục cha";
+"add.confirm" = "Thêm %d mục vào “%@”?";
+"side.clear" = "Xóa lịch sử";

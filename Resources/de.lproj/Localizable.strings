@@ -76,3 +76,5 @@
 "settings.language" = "Sprache";
 "settings.system" = "Systemsprache";
 "nav.up" = "Übergeordneter Ordner";
+"add.confirm" = "%d Objekt(e) zu „%@“ hinzufügen?";
+"side.clear" = "Verlauf löschen";

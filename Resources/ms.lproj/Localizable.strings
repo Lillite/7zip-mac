@@ -76,3 +76,5 @@
 "settings.language" = "Bahasa";
 "settings.system" = "Lalai sistem";
 "nav.up" = "Folder induk";
+"add.confirm" = "Tambah %d item ke “%@”?";
+"side.clear" = "Kosongkan sejarah";

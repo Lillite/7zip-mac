@@ -76,3 +76,5 @@
 "settings.language" = "言語";
 "settings.system" = "システムに従う";
 "nav.up" = "親フォルダ";
+"add.confirm" = "%d 個の項目を“%@”に追加しますか？";
+"side.clear" = "履歴を消去";
