@@ -1,0 +1,315 @@
+name: Build Android app
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths: ["android/**", ".github/workflows/android.yml"]
+  pull_request:
+    paths: ["android/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+env:
+  SEVENZIP_TAG: "26.06"
+  # Commit of the 26.06 tag in ip7z/7zip; the build fails if the tag ever points elsewhere.
+  SEVENZIP_COMMIT: "d3296e39e1f1f92c7b41c0c3848e65640428d42d"
+  API: "26"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Fetch 7-Zip source (pinned commit)
+        run: |
+          git clone --depth 1 --branch "$SEVENZIP_TAG" https://github.com/ip7z/7zip upstream
+          test "$(git -C upstream rev-parse HEAD)" = "$SEVENZIP_COMMIT"
+
+      - name: Build 7zz for Android (arm64-v8a, armeabi-v7a, x86_64)
+        working-directory: upstream/CPP/7zip/Bundles/Alone2
+        run: |
+          TC="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          ls "$TC" | grep -E "android${API}-clang\+\+$"
+          # LIB2: bionic has no separate libpthread. Upstream -Werror/-Weverything are for their own compilers.
+          # -static-libstdc++: the app ships 7zz alone, without libc++_shared.so.
+          COMMON="LIB2=-ldl CFLAGS_WARN= CFLAGS_WARN_WALL=-Wall LDFLAGS_STATIC_3=-static-libstdc++"
+          make -j"$(nproc)" -f ../../cmpl_clang_arm64.mak O=b/a64 $COMMON \
+            CC="$TC/aarch64-linux-android${API}-clang" CXX="$TC/aarch64-linux-android${API}-clang++"
+          make -j"$(nproc)" -f ../../cmpl_clang.mak O=b/a32 $COMMON \
+            CC="$TC/armv7a-linux-androideabi${API}-clang" CXX="$TC/armv7a-linux-androideabi${API}-clang++"
+          make -j"$(nproc)" -f ../../cmpl_clang_x64.mak O=b/x64 USE_ASM= $COMMON \
+            CC="$TC/x86_64-linux-android${API}-clang" CXX="$TC/x86_64-linux-android${API}-clang++"
+          J="$GITHUB_WORKSPACE/android/app/src/main/jniLibs"
+          mkdir -p "$J/arm64-v8a" "$J/armeabi-v7a" "$J/x86_64"
+          cp b/a64/7zz "$J/arm64-v8a/lib7zz.so"
+          cp b/a32/7zz "$J/armeabi-v7a/lib7zz.so"
+          cp b/x64/7zz "$J/x86_64/lib7zz.so"
+          file "$J"/*/lib7zz.so
+          for f in "$J"/*/lib7zz.so; do
+            "$TC/llvm-readelf" -d "$f" | grep NEEDED
+            if "$TC/llvm-readelf" -d "$f" | grep NEEDED | grep -qv -E "lib(c|m|dl)\.so"; then
+              echo "$f needs a library that Android does not provide"; exit 1
+            fi
+          done
+          ls -la "$J"/*/lib7zz.so
+
+      - name: Licence text
+        run: |
+          mkdir -p android/app/src/main/assets
+          cp upstream/DOC/License.txt android/app/src/main/assets/License.txt
+
+      - name: Version
+        id: v
+        run: echo "version=$(cat android/VERSION)" >> "$GITHUB_OUTPUT"
+
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          K="$RUNNER_TEMP/release.jks"
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$K"
+            echo "SIGNING_STORE_PASSWORD=$STORE_PW" >> "$GITHUB_ENV"
+            echo "SIGNING_KEY_PASSWORD=$STORE_PW" >> "$GITHUB_ENV"
+            echo "SIGNING_KEY_ALIAS=sevenzip" >> "$GITHUB_ENV"
+            echo "SIGNING_KIND=permanent" >> "$GITHUB_ENV"
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 secret not set: signing with a temporary key"
+            PW="$(openssl rand -hex 16)"
+            echo "::add-mask::$PW"
+            "$JAVA_HOME_17_X64/bin/keytool" -genkeypair -keystore "$K" -storetype PKCS12 -alias sevenzip \
+              -keyalg RSA -keysize 4096 -validity 10000 -storepass "$PW" -keypass "$PW" \
+              -dname "CN=7-Zip Android (temporary)"
+            echo "SIGNING_STORE_PASSWORD=$PW" >> "$GITHUB_ENV"
+            echo "SIGNING_KEY_PASSWORD=$PW" >> "$GITHUB_ENV"
+            echo "SIGNING_KEY_ALIAS=sevenzip" >> "$GITHUB_ENV"
+            echo "SIGNING_KIND=temporary" >> "$GITHUB_ENV"
+          fi
+          echo "SIGNING_KEYSTORE=$K" >> "$GITHUB_ENV"
+
+      - name: Build APK
+        working-directory: android
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          ./gradlew --no-daemon --stacktrace assembleRelease
+          V="${{ steps.v.outputs.version }}"
+          mkdir -p ../out
+          cp app/build/outputs/apk/release/app-release.apk "../out/7-Zip-$V-android.apk"
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$BT/apksigner" verify --print-certs "../out/7-Zip-$V-android.apk" | tee ../out/signature.txt
+          echo "kind: $SIGNING_KIND" >> ../out/signature.txt
+          "$BT/aapt2" dump badging "../out/7-Zip-$V-android.apk" | grep -E "^(package|sdkVersion|targetSdkVersion|native-code|locales)"
+          cd ../out && sha256sum *.apk > "7-Zip-$V-android.apk.sha256"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: 7-Zip-Android
+          path: out/*
+          if-no-files-found: error
+
+  # Installs the APK in an emulator, runs the bundled 7zz on real RAR/7z/zip archives
+  # and takes screenshots of the app.
+  emulator:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # avdmanager and the emulator must look in the same place
+      ANDROID_AVD_HOME: /home/runner/.android/avd
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: 7-Zip-Android
+          path: out
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install emulator image
+        timeout-minutes: 10
+        run: |
+          SDK="$ANDROID_HOME"
+          export PATH="$SDK/cmdline-tools/latest/bin:$PATH"
+          mkdir -p "$ANDROID_AVD_HOME"
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager --install "system-images;android-34;google_apis;x86_64" "emulator" "platform-tools" | tail -1
+          echo no | avdmanager create avd -n t -k "system-images;android-34;google_apis;x86_64" -d pixel_6 --force
+          ls "$ANDROID_AVD_HOME"
+
+      - name: Start emulator
+        timeout-minutes: 8
+        run: |
+          SDK="$ANDROID_HOME"
+          export PATH="$SDK/platform-tools:$SDK/emulator:$PATH"
+          ls -la /dev/kvm
+          nohup "$SDK/emulator/emulator" -avd t -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect \
+            -no-snapshot -camera-back none -memory 3072 -accel on > "$RUNNER_TEMP/emu.log" 2>&1 &
+          sleep 15
+          tail -20 "$RUNNER_TEMP/emu.log"
+          if ! timeout 300 adb wait-for-device; then tail -60 "$RUNNER_TEMP/emu.log"; exit 1; fi
+          for i in $(seq 1 100); do
+            [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break
+            sleep 3
+          done
+          [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ] || { tail -60 "$RUNNER_TEMP/emu.log"; exit 1; }
+          adb shell getprop ro.build.version.release
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+
+      - name: Install APK and run 7zz on test archives
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          PKG=io.github.lillite.sevenzip
+          adb install -r out/*.apk
+          adb shell pm path $PKG
+          # The same binary the app runs, taken from the installed APK
+          unzip -o -q out/*.apk lib/x86_64/lib7zz.so -d apk
+          adb push apk/lib/x86_64/lib7zz.so /data/local/tmp/7zz >/dev/null
+          adb shell chmod 755 /data/local/tmp/7zz
+          Z=/data/local/tmp/7zz
+          adb shell "$Z" i | head -5
+          # RAR test corpus from the rarfile project (RAR 1.5 to RAR5, solid, volumes, passwords)
+          python3 -m pip download -q --no-deps --no-binary :all: rarfile==4.2 -d rar
+          tar xzf rar/rarfile-4.2.tar.gz -C rar
+          adb shell mkdir -p /data/local/tmp/rar
+          adb push rar/rarfile-4.2/test/files/. /data/local/tmp/rar/ >/dev/null
+          FAIL=0; N=0
+          for f in $(cd rar/rarfile-4.2/test/files && ls *.rar | grep -v -E 'part[2-9]'); do
+            N=$((N+1))
+            if ! adb shell "cd /data/local/tmp/rar && $Z t -bso0 -bse0 -ppassword '$f' </dev/null"; then
+              echo "FAIL $f"; FAIL=$((FAIL+1))
+            fi
+          done
+          echo "RAR archives tested on Android: $N, failures: $FAIL"
+          [ "$FAIL" = 0 ]
+          # Round trip: 7z with encrypted names, password on stdin, Unicode names
+          adb shell "mkdir -p /data/local/tmp/rt/dossier && echo 'données é ü 日本' > '/data/local/tmp/rt/dossier/fichier é.txt'"
+          adb shell "cd /data/local/tmp && printf 'pw-123\npw-123\npw-123\n' | $Z a -p -mhe=on -bso0 rt.7z rt/dossier"
+          if adb shell "$Z l /data/local/tmp/rt.7z </dev/null"; then echo "listing should need a password"; exit 1; fi
+          adb shell "printf 'pw-123\npw-123\npw-123\n' | $Z x -y -o/data/local/tmp/out -bso0 /data/local/tmp/rt.7z"
+          adb shell "cat '/data/local/tmp/out/rt/dossier/fichier é.txt'" | grep -q "日本"
+          adb shell "cd /data/local/tmp && $Z a -tzip -bso0 rt.zip rt && $Z t -bso0 rt.zip"
+          echo "Round trip OK"
+
+      - name: Screenshots
+        continue-on-error: true
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          PKG=io.github.lillite.sevenzip
+          adb shell appops set $PKG MANAGE_EXTERNAL_STORAGE allow
+          adb shell mkdir -p /sdcard/Download/Projet/docs
+          adb shell "echo hello > /sdcard/Download/Projet/docs/readme.txt"
+          adb shell "head -c 300000 /dev/urandom > /sdcard/Download/Projet/photo.jpg"
+          adb shell "head -c 900000 /dev/zero > /sdcard/Download/Projet/data.bin"
+          Z=/data/local/tmp/7zz
+          adb shell "$Z" a -bso0 /sdcard/Download/Projet.7z /sdcard/Download/Projet/docs /sdcard/Download/Projet/photo.jpg /sdcard/Download/Projet/data.bin
+          adb push rar/rarfile-4.2/test/files/rar5-subdirs.rar /sdcard/Download/ >/dev/null
+          mkdir -p out/shots
+          for L in fr ja; do
+            adb shell cmd locale set-app-locales $PKG --locales $L || true
+            adb shell am force-stop $PKG
+            adb shell am start -n $PKG/.MainActivity >/dev/null
+            sleep 4
+            adb exec-out screencap -p > out/shots/home-$L.png
+            adb shell am start -a android.intent.action.VIEW -d file:///sdcard/Download/Projet.7z \
+              -t application/x-7z-compressed -n $PKG/.MainActivity >/dev/null
+            sleep 4
+            adb exec-out screencap -p > out/shots/archive-$L.png
+          done
+          adb shell cmd locale set-app-locales $PKG --locales fr || true
+          adb shell am force-stop $PKG
+          adb shell am start -a android.intent.action.VIEW -d file:///sdcard/Download/rar5-subdirs.rar \
+            -t application/vnd.rar -n $PKG/.MainActivity >/dev/null
+          sleep 4
+          adb exec-out screencap -p > out/shots/rar-fr.png
+          adb shell am start -n $PKG/.MainActivity >/dev/null
+          adb shell input tap 540 2280 || true
+          sleep 2
+          adb exec-out screencap -p > out/shots/files-fr.png
+          adb logcat -d -t 300 | grep -E "AndroidRuntime|sevenzip" | tail -40 || true
+          ls -la out/shots
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: 7-Zip-Android-screenshots
+          path: out/shots/*
+          if-no-files-found: warn
+
+  publish:
+    # Runs no built code; only this job can write to the repository.
+    needs: [build, emulator]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: 7-Zip-Android
+          path: out
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        continue-on-error: true
+        with:
+          name: 7-Zip-Android-screenshots
+          path: out/shots
+
+      - name: Publish build preview to ci-preview-android branch
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir preview && cp -r out/* preview/ && cd preview
+          git init -q -b ci-preview-android
+          git -c user.name=ci -c user.email=ci@localhost add .
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "Android build preview for $GITHUB_SHA ($GITHUB_REF_NAME)"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/$GITHUB_REPOSITORY" ci-preview-android
+
+      - name: Release (new android/VERSION on main)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          TAG="android-v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists, skipping"
+            exit 0
+          fi
+          SUM="$(cut -d' ' -f1 out/*.apk.sha256)"
+          KIND="$(grep '^kind:' out/signature.txt | cut -d' ' -f2)"
+          {
+            echo "7-Zip $SEVENZIP_TAG pour Android 8 ou plus récent (ARM 64 et 32 bits)."
+            echo ""
+            echo "Installation : télécharger l'APK sur le téléphone, l'ouvrir et autoriser l'installation depuis cette source."
+            echo ""
+            echo "SHA-256 de l'APK : \`$SUM\`"
+            if [ "$KIND" = "temporary" ]; then
+              echo ""
+              echo "Signé avec une clé temporaire : les prochaines versions demanderont de désinstaller celle-ci d'abord."
+            fi
+          } > notes.md
+          gh release create "$TAG" out/*.apk out/*.apk.sha256 --target "$GITHUB_SHA" \
+            --title "7-Zip pour Android $TAG" --notes-file notes.md --latest=false

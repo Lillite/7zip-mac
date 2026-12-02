@@ -1,0 +1,8 @@
+.gradle/
+build/
+local.properties
+*.keystore
+*.jks
+# Built by the CI from the 7-Zip sources
+app/src/main/jniLibs/
+app/src/main/assets/License.txt
