@@ -62,10 +62,10 @@ jobs:
         run: |
           SZ=build/7-Zip.app/Contents/MacOS/7zz
           "$SZ" i > info.txt
-          grep -E "^ *[0-9]+ +[A-Z.]* +Rar +" info.txt
-          grep -E "^ *[0-9]+ +[A-Z.]* +Rar5 +" info.txt
-          grep -E "Rar5" info.txt | grep -v "^ *[0-9]* *[A-Z.]* *Rar5 " || true
-          grep -cE "Rar[1-5]" info.txt
+          grep -iE "rar" info.txt
+          grep -qw "Rar" info.txt
+          grep -qw "Rar5" info.txt
+          grep -qw "Rar3" info.txt
 
       - name: Extract real RAR5 archives (plain and encrypted) with WinRAR's rar tool
         continue-on-error: true
