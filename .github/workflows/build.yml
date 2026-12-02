@@ -67,18 +67,20 @@ jobs:
           grep -qw "Rar5" info.txt
           grep -qw "Rar3" info.txt
 
-      - name: Extract real RAR5 archives (plain and encrypted) with WinRAR's rar tool
-        continue-on-error: true
+      - name: Test real RAR archives (rarfile 4.2 test corpus, RAR 1.5 to RAR5)
         run: |
-          brew install --cask rar
           SZ="$PWD/build/7-Zip.app/Contents/MacOS/7zz"
-          mkdir -p rt/in/sub && echo "bonjour rar" > rt/in/sub/x.txt && head -c 300000 /dev/urandom > rt/in/y.bin
-          (cd rt/in && rar a -ma5 -idq ../plain.rar . && rar a -ma5 -idq -hpS3cret ../enc.rar .)
-          "$SZ" x -y -bso0 -ort/out1 rt/plain.rar
-          cmp rt/in/y.bin rt/out1/y.bin
-          printf 'S3cret\nS3cret\nS3cret\n' | "$SZ" x -y -bso0 -ort/out2 rt/enc.rar
-          cmp rt/in/sub/x.txt rt/out2/sub/x.txt
-          echo "RAR5 OK"
+          python3 -m pip download --quiet --no-deps --no-binary :all: rarfile==4.2 -d rarcorpus
+          tar -xzf rarcorpus/rarfile-4.2.tar.gz -C rarcorpus
+          n=0; fail=0
+          for f in rarcorpus/rarfile-4.2/test/files/*.rar; do
+            n=$((n + 1))
+            if ! printf 'password\npassword\npassword\n' | "$SZ" t -bso0 -bse0 "$f"; then
+              echo "FAILED: $f"; fail=$((fail + 1))
+            fi
+          done
+          echo "RAR corpus: $((n - fail))/$n archives OK"
+          test "$n" -gt 0 && test "$fail" -eq 0
 
       - name: Smoke test (launch with a sample archive, screenshot)
         continue-on-error: true
