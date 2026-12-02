@@ -1,0 +1,5 @@
+V2 Signer: certificate DN: CN=7-Zip Android (temporary)
+V2 Signer: certificate SHA-256 digest: b68ff02f03bac007bfc60dd63881d98bf5c86831a8f04292aafa982f218c72a8
+V2 Signer: certificate SHA-1 digest: fee778c699a07d645377a24faf02475d07611eb7
+V2 Signer: certificate MD5 digest: 447bec7e684587932d0900a0442d36ec
+kind: temporary

@@ -1,0 +1,6 @@
+package: io.github.lillite.sevenzip
+uses-permission: name='android.permission.MANAGE_EXTERNAL_STORAGE'
+uses-permission: name='android.permission.READ_EXTERNAL_STORAGE' maxSdkVersion='32'
+uses-permission: name='android.permission.WRITE_EXTERNAL_STORAGE' maxSdkVersion='29'
+permission: io.github.lillite.sevenzip.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+uses-permission: name='io.github.lillite.sevenzip.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
