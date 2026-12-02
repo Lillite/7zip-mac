@@ -207,7 +207,7 @@ jobs:
           adb shell "cd /data/local/tmp && printf 'pw-123\npw-123\npw-123\n' | $Z a -p -mhe=on -bso0 rt.7z rt/dossier"
           if adb shell "$Z l /data/local/tmp/rt.7z </dev/null"; then echo "listing should need a password"; exit 1; fi
           adb shell "printf 'pw-123\npw-123\npw-123\n' | $Z x -y -o/data/local/tmp/out -bso0 /data/local/tmp/rt.7z"
-          adb shell "cat '/data/local/tmp/out/dossier/fichier é.txt'" | grep -q "日本"
+          adb shell "cat '/data/local/tmp/out/rt/dossier/fichier é.txt'" | grep -q "日本"
           adb shell "cd /data/local/tmp && $Z a -tzip -bso0 rt.zip rt && $Z t -bso0 rt.zip"
           echo "Round trip OK"
 
