@@ -99,6 +99,16 @@ jobs:
           fi
           echo "SIGNING_KEYSTORE=$K" >> "$GITHUB_ENV"
 
+      - name: Check the Gradle wrapper against gradle.org
+        working-directory: android
+        run: |
+          V="$(sed -n 's#.*gradle-\([0-9.]*\)-bin.zip#\1#p' gradle/wrapper/gradle-wrapper.properties)"
+          WANT="$(curl -fsSL "https://services.gradle.org/distributions/gradle-$V-wrapper.jar.sha256")"
+          echo "$WANT  gradle/wrapper/gradle-wrapper.jar" | sha256sum -c -
+          # Pin the Gradle distribution itself to its published checksum
+          DIST="$(curl -fsSL "https://services.gradle.org/distributions/gradle-$V-bin.zip.sha256")"
+          echo "distributionSha256Sum=$DIST" >> gradle/wrapper/gradle-wrapper.properties
+
       - name: Build APK
         working-directory: android
         run: |
@@ -109,6 +119,9 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "../out/7-Zip-$V-android.apk"
           BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
           "$BT/apksigner" verify --print-certs "../out/7-Zip-$V-android.apk" | tee ../out/signature.txt
+          # No permission beyond file access, and in particular no network access
+          "$BT/aapt2" dump permissions "../out/7-Zip-$V-android.apk" | tee ../out/permissions.txt
+          if grep -E "INTERNET|REQUEST_INSTALL_PACKAGES" ../out/permissions.txt; then echo "unexpected permission"; exit 1; fi
           echo "kind: $SIGNING_KIND" >> ../out/signature.txt
           "$BT/aapt2" dump badging "../out/7-Zip-$V-android.apk" | grep -E "^(package|sdkVersion|targetSdkVersion|native-code|locales)"
           cd ../out && sha256sum *.apk > "7-Zip-$V-android.apk.sha256"
@@ -190,6 +203,7 @@ jobs:
           adb shell "$Z" i | head -5
           # RAR test corpus from the rarfile project (RAR 1.5 to RAR5, solid, volumes, passwords)
           python3 -m pip download -q --no-deps --no-binary :all: rarfile==4.2 -d rar
+          echo "8e1c8e72d0845ad2b32a47ab11a719bc2e41165ec101fd4d3fe9e92aa3f469ef  rar/rarfile-4.2.tar.gz" | sha256sum -c -
           tar xzf rar/rarfile-4.2.tar.gz -C rar
           adb shell mkdir -p /data/local/tmp/rar
           adb push rar/rarfile-4.2/test/files/. /data/local/tmp/rar/ >/dev/null
@@ -210,6 +224,21 @@ jobs:
           adb shell "cat '/data/local/tmp/out/rt/dossier/fichier é.txt'" | grep -q "日本"
           adb shell "cd /data/local/tmp && $Z a -tzip -bso0 rt.zip rt && $Z t -bso0 rt.zip"
           echo "Round trip OK"
+          # Path traversal and links pointing outside the destination stay inside it
+          python3 - <<'PY'
+          import zipfile
+          z = zipfile.ZipFile("trav.zip", "w")
+          z.writestr("../../escape.txt", "bad")
+          z.writestr("/abs.txt", "bad")
+          z.close()
+          PY
+          adb push trav.zip /data/local/tmp/ >/dev/null
+          adb shell "mkdir -p /data/local/tmp/d1/x && cd /data/local/tmp/d1/x && $Z x -y -bso0 -o. /data/local/tmp/trav.zip"
+          adb shell "test ! -e /data/local/tmp/escape.txt && test ! -e /data/local/tmp/d1/escape.txt && test -f /data/local/tmp/d1/x/escape.txt"
+          adb shell "mkdir -p /data/local/tmp/lnk && cd /data/local/tmp/lnk && ln -sf ../../outside rel && $Z a -snl -bso0 ../links.7z rel"
+          adb shell "mkdir -p /data/local/tmp/d2 && $Z x -y -bso0 -bse0 -o/data/local/tmp/d2 /data/local/tmp/links.7z" || true
+          adb shell "test ! -L /data/local/tmp/d2/rel"
+          echo "Traversal checks OK"
 
       - name: Screenshots
         continue-on-error: true
@@ -300,12 +329,15 @@ jobs:
           fi
           SUM="$(cut -d' ' -f1 out/*.apk.sha256)"
           KIND="$(grep '^kind:' out/signature.txt | cut -d' ' -f2)"
+          CERT="$(grep -m1 'certificate SHA-256' out/signature.txt | sed 's/.*: //')"
           {
             echo "7-Zip $SEVENZIP_TAG pour Android 8 ou plus récent (ARM 64 et 32 bits)."
             echo ""
             echo "Installation : télécharger l'APK sur le téléphone, l'ouvrir et autoriser l'installation depuis cette source."
             echo ""
             echo "SHA-256 de l'APK : \`$SUM\`"
+            echo ""
+            echo "Certificat de signature (SHA-256) : \`$CERT\`"
             if [ "$KIND" = "temporary" ]; then
               echo ""
               echo "Signé avec une clé temporaire : les prochaines versions demanderont de désinstaller celle-ci d'abord."

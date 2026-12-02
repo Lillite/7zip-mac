@@ -17,6 +17,8 @@
     <string name="add_password">Password</string>
     <string name="add_split">Split</string>
     <string name="add_title">New archive</string>
+    <string name="apk_msg">This file is an Android app installer. Only install apps that come from a source you trust.</string>
+    <string name="apk_title">Install an app?</string>
     <string name="cancel">Cancel</string>
     <string name="close">Close</string>
     <string name="col_modified">Modified</string>

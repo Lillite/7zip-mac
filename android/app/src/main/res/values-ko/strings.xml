@@ -15,6 +15,8 @@
     <string name="add_password">암호</string>
     <string name="add_split">분할</string>
     <string name="add_title">새 압축 파일</string>
+    <string name="apk_msg">이 파일은 Android 앱 설치 파일입니다. 신뢰할 수 있는 출처의 앱만 설치하세요.</string>
+    <string name="apk_title">앱을 설치하시겠습니까?</string>
     <string name="cancel">취소</string>
     <string name="close">닫기</string>
     <string name="col_modified">수정일</string>

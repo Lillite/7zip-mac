@@ -68,6 +68,7 @@ sealed interface Dialog {
     data object License : Dialog
     data class Message(@StringRes val title: Int, val text: String) : Dialog
     data class MessageRes(@StringRes val title: Int, @StringRes val text: Int) : Dialog
+    class Confirm(@StringRes val title: Int, @StringRes val text: Int, val onConfirm: () -> Unit) : Dialog
 }
 
 data class Snack(@StringRes val text: Int, val arg: String, @StringRes val action: Int?, val onAction: () -> Unit)
@@ -114,6 +115,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     init {
         Storage.cleanWork(app)
+        Storage.cleanIncoming(app)
     }
 
     // region Derived
@@ -236,6 +238,27 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     private fun uriFor(f: File): Uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
 
+    override fun onCleared() {
+        job?.cancel()
+        super.onCleared()
+    }
+
+    /** Android packages: installing one is the only way a file from an archive can run code. */
+    private fun isPackage(name: String) =
+        name.substringAfterLast('.', "").lowercase(Locale.ROOT) in setOf("apk", "apks", "xapk", "apkm", "aab")
+
+    /** Shows a file with the app chosen by the user, after a warning for app installers. */
+    private fun view(f: File, confirmed: Boolean = false) {
+        if (isPackage(f.name) && !confirmed) {
+            dialog = Dialog.Confirm(R.string.apk_title, R.string.apk_msg) { view(f, confirmed = true) }
+            return
+        }
+        val i = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uriFor(f), Storage.mimeOf(f.name))
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        startActivity(Intent.createChooser(i, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+    }
+
     // endregion
     // region Opening
 
@@ -287,6 +310,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             val r = perform(R.string.prog_opening, listOf("l", "-slt", "-sccUTF-8", "--", f.path), showProgress = false)
             if (!handle(r) { open(f, keepPassword = true) }) return@launch
             val listing = withContext(Dispatchers.Default) { SevenZipParser.parse(r.out) }
+            if (f != archive) {
+                Storage.cleanWork(ctx)
+                Storage.cleanIncoming(ctx, keep = f)
+            }
             headersEncrypted = keepPassword && password != null
             load(listing, f)
         }
@@ -343,6 +370,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun closeArchive() {
+        // Files opened or shared from the archive, and the copy of a shared archive, are deleted.
+        Storage.cleanWork(ctx)
+        Storage.cleanIncoming(ctx)
         archive = null
         allEntries = emptyList()
         children = emptyMap()
@@ -409,12 +439,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             val out = extractToTemp(listOf(e)) ?: return@launch
+            // contained() resolves links: a link to anything outside the private folder is refused.
             val f = Storage.contained(e.path, out) ?: return@launch
-            if (!f.exists()) return@launch
-            val i = Intent(Intent.ACTION_VIEW)
-                .setDataAndType(uriFor(f), Storage.mimeOf(f.name))
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            startActivity(Intent.createChooser(i, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            if (!f.isFile) return@launch
+            view(f)
         }
     }
 
@@ -439,6 +467,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             val out = withContext(Dispatchers.IO) {
                 items.mapNotNull { Storage.contained(it.path, dir) }
                     .flatMap { f -> if (f.isDirectory) f.walkTopDown().filter { it.isFile }.toList() else listOf(f) }
+                    .filter { f -> Storage.contained(f.path.removePrefix(dir.path + "/"), dir) != null && f.isFile }
             }
             if (out.isEmpty()) return@launch
             val uris = ArrayList(out.map { uriFor(it) })
@@ -543,7 +572,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun compress(o: CompressOptions, inputs: List<File>) {
         val ext = o.format.ext
-        val name = o.name.trim().removeSuffix(".$ext")
+        val name = Storage.safeName(o.name, "archive").removeSuffix(".$ext")
         val dest = Storage.uniqueFile(File(o.dir, "$name.$ext"), ext)
         val args = mutableListOf("a", "-t" + o.format.id, "-sccUTF-8", "-bsp1", "-bso0")
         if (o.format != Format.Tar) args += "-mx${o.level}"
@@ -592,12 +621,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         when {
             f.isDirectory -> { cwd = f; refreshFiles() }
             isArchive(f.name) -> open(f)
-            else -> {
-                val i = Intent(Intent.ACTION_VIEW)
-                    .setDataAndType(uriFor(f), Storage.mimeOf(f.name))
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                startActivity(Intent.createChooser(i, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-            }
+            else -> view(f)
         }
     }
 

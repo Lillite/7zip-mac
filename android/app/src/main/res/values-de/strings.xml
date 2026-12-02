@@ -15,6 +15,8 @@
     <string name="add_password">Passwort</string>
     <string name="add_split">Aufteilen</string>
     <string name="add_title">Neues Archiv</string>
+    <string name="apk_msg">Diese Datei installiert eine Android-App. Installiere nur Apps aus vertrauenswürdigen Quellen.</string>
+    <string name="apk_title">App installieren?</string>
     <string name="cancel">Abbrechen</string>
     <string name="close">Schließen</string>
     <string name="col_modified">Geändert</string>

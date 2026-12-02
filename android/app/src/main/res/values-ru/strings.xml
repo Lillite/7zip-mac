@@ -15,6 +15,8 @@
     <string name="add_password">Пароль</string>
     <string name="add_split">Разбить</string>
     <string name="add_title">Новый архив</string>
+    <string name="apk_msg">Этот файл устанавливает приложение Android. Устанавливайте приложения только из надёжных источников.</string>
+    <string name="apk_title">Установить приложение?</string>
     <string name="cancel">Отмена</string>
     <string name="close">Закрыть</string>
     <string name="col_modified">Изменён</string>

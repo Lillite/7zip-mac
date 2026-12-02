@@ -15,6 +15,8 @@
     <string name="add_password">パスワード</string>
     <string name="add_split">分割</string>
     <string name="add_title">新しいアーカイブ</string>
+    <string name="apk_msg">このファイルは Android アプリのインストーラーです。信頼できる提供元のアプリだけをインストールしてください。</string>
+    <string name="apk_title">アプリをインストールしますか？</string>
     <string name="cancel">キャンセル</string>
     <string name="close">閉じる</string>
     <string name="col_modified">変更日</string>
