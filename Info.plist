@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleExecutable</key>
+	<string>7-Zip</string>
+	<key>CFBundleIdentifier</key>
+	<string>io.github.lillite.sevenzip-mac</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>7-Zip</string>
+	<key>CFBundleDisplayName</key>
+	<string>7-Zip</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>__VERSION__</string>
+	<key>CFBundleVersion</key>
+	<string>__BUILD__</string>
+	<key>SevenZipVersion</key>
+	<string>__SZVERSION__</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>13.0</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.utilities</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>7-Zip engine © Igor Pavlov (GNU LGPL). macOS interface: Lillite.</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string><string>fr</string><string>de</string><string>ru</string><string>zh-Hans</string>
+		<string>ja</string><string>it</string><string>es</string><string>ko</string><string>vi</string>
+		<string>ms</string><string>pt</string><string>hu</string><string>sk</string><string>ca</string>
+	</array>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Archive</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>7z</string><string>zip</string><string>rar</string><string>tar</string>
+				<string>gz</string><string>tgz</string><string>bz2</string><string>tbz2</string>
+				<string>xz</string><string>txz</string><string>zst</string><string>lzma</string>
+				<string>iso</string><string>cab</string><string>arj</string><string>lzh</string>
+				<string>wim</string><string>cpio</string><string>rpm</string><string>deb</string>
+				<string>001</string><string>xar</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

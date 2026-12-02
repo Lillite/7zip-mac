@@ -1,0 +1,65 @@
+name: Build macOS app
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  SEVENZIP_TAG: "26.06"
+
+jobs:
+  build:
+    runs-on: macos-15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch 7-Zip source
+        run: git clone --depth 1 --branch "$SEVENZIP_TAG" https://github.com/ip7z/7zip upstream
+
+      - name: Build 7zz (arm64)
+        working-directory: upstream/CPP/7zip/Bundles/Alone2
+        run: |
+          make -j"$(sysctl -n hw.ncpu)" -f ../../cmpl_mac_arm64.mak
+          file b/m_arm64/7zz
+          ./b/m_arm64/7zz i | head -3
+
+      - name: Version
+        id: v
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; else V="1.0.0"; fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
+      - name: Build app and DMG
+        env:
+          LICENSE_FILE: upstream/DOC/License.txt
+        run: scripts/build-app.sh upstream/CPP/7zip/Bundles/Alone2/b/m_arm64/7zz "${{ steps.v.outputs.version }}" "$SEVENZIP_TAG"
+
+      - name: Smoke test (launch with a sample archive, screenshot)
+        continue-on-error: true
+        run: |
+          mkdir -p sample/docs && echo "hello" > sample/docs/readme.txt && head -c 2000000 /dev/zero > sample/data.bin
+          build/7-Zip.app/Contents/MacOS/7zz a -t7z build/sample.7z ./sample/* >/dev/null
+          open -a "$PWD/build/7-Zip.app" "$PWD/build/sample.7z"
+          sleep 8
+          pgrep -x 7-Zip
+          screencapture -x build/screenshot.png || true
+          pkill -x 7-Zip || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 7-Zip-macOS-arm64
+          path: |
+            build/*.dmg
+            build/screenshot.png
+          if-no-files-found: error
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" build/*.dmg --title "7-Zip pour macOS $GITHUB_REF_NAME" --notes "7-Zip $SEVENZIP_TAG, Apple Silicon (arm64), macOS 13+."
