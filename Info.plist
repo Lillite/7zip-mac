@@ -49,7 +49,7 @@
 			<string>Alternate</string>
 			<key>CFBundleTypeExtensions</key>
 			<array>
-				<string>7z</string><string>zip</string><string>rar</string><string>tar</string>
+				<string>7z</string><string>zip</string><string>rar</string><string>r00</string><string>tar</string>
 				<string>gz</string><string>tgz</string><string>bz2</string><string>tbz2</string>
 				<string>xz</string><string>txz</string><string>zst</string><string>lzma</string>
 				<string>iso</string><string>cab</string><string>arj</string><string>lzh</string>

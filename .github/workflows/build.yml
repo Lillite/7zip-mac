@@ -58,6 +58,28 @@ jobs:
           printf 'pw-123\npw-123\npw-123\n' | "$SZ" l -slt build/enc.7z | grep -q "Path = a.txt"
           codesign -dv build/7-Zip.app 2>&1 | grep -q "flags=.*runtime"
 
+      - name: Check RAR support (RAR4/RAR5 handlers and codecs in 7zz)
+        run: |
+          SZ=build/7-Zip.app/Contents/MacOS/7zz
+          "$SZ" i > info.txt
+          grep -E "^ *[0-9]+ +[A-Z.]* +Rar +" info.txt
+          grep -E "^ *[0-9]+ +[A-Z.]* +Rar5 +" info.txt
+          grep -E "Rar5" info.txt | grep -v "^ *[0-9]* *[A-Z.]* *Rar5 " || true
+          grep -cE "Rar[1-5]" info.txt
+
+      - name: Extract real RAR5 archives (plain and encrypted) with WinRAR's rar tool
+        continue-on-error: true
+        run: |
+          brew install --cask rar
+          SZ="$PWD/build/7-Zip.app/Contents/MacOS/7zz"
+          mkdir -p rt/in/sub && echo "bonjour rar" > rt/in/sub/x.txt && head -c 300000 /dev/urandom > rt/in/y.bin
+          (cd rt/in && rar a -ma5 -idq ../plain.rar . && rar a -ma5 -idq -hpS3cret ../enc.rar .)
+          "$SZ" x -y -bso0 -ort/out1 rt/plain.rar
+          cmp rt/in/y.bin rt/out1/y.bin
+          printf 'S3cret\nS3cret\nS3cret\n' | "$SZ" x -y -bso0 -ort/out2 rt/enc.rar
+          cmp rt/in/sub/x.txt rt/out2/sub/x.txt
+          echo "RAR5 OK"
+
       - name: Smoke test (launch with a sample archive, screenshot)
         continue-on-error: true
         run: |

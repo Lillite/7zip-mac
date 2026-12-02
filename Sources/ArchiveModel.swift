@@ -81,7 +81,7 @@ struct AlertItem: Identifiable {
 
 let archiveExtensions: Set<String> = [
     "7z", "zip", "rar", "tar", "gz", "tgz", "bz2", "tbz", "tbz2", "xz", "txz", "zst", "lzma",
-    "iso", "cab", "arj", "lzh", "lha", "wim", "cpio", "rpm", "deb", "z", "001", "xar", "apk", "jar",
+    "r00", "iso", "cab", "arj", "lzh", "lha", "wim", "cpio", "rpm", "deb", "z", "001", "xar", "apk", "jar",
 ]
 
 func isArchive(_ url: URL) -> Bool {
