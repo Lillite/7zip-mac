@@ -18,7 +18,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.FactCheck
+import androidx.compose.material.icons.automirrored.outlined.FactCheck
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Search
@@ -168,7 +168,7 @@ fun ArchiveScreen(m: AppModel, snackHost: SnackbarHostState) {
                 NavigationBarItem(
                     selected = false,
                     onClick = { m.test() },
-                    icon = { Icon(Icons.Outlined.FactCheck, null) },
+                    icon = { Icon(Icons.AutoMirrored.Outlined.FactCheck, null) },
                     label = { Text(stringResource(R.string.tb_test)) },
                 )
                 NavigationBarItem(
@@ -201,6 +201,7 @@ fun ArchiveScreen(m: AppModel, snackHost: SnackbarHostState) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Crumbs(m: AppModel, archiveName: String) {
     val parts = if (m.currentPath.isEmpty()) emptyList() else m.currentPath.split('/')

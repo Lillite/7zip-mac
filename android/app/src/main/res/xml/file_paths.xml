@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <cache-path name="tmp" path="work/" />
+    <!-- Files opened from the Files tab (internal storage, SD cards) -->
+    <root-path name="root" path="/" />
 </paths>

@@ -20,6 +20,12 @@ android {
         versionCode = parts[0] * 10000 + parts[1] * 100 + parts[2]
         versionName = appVersion
         buildConfigField("String", "SEVENZIP_VERSION", "\"$sevenZipVersion\"")
+        // The 15 languages of the app (also keeps library translations to these)
+        resourceConfigurations += listOf(
+            "en", "fr", "de", "ru", "zh-rCN", "ja", "it", "es", "ko", "vi", "ms", "pt", "hu", "sk", "ca",
+        )
+        // ABIs for which 7zz is built
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 
     signingConfigs {

@@ -137,6 +137,7 @@ private fun RecentRow(m: AppModel, f: File, sub: String) {
     )
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun ActionCard(
     modifier: Modifier, icon: ImageVector, label: String, bg: Color, fg: Color, onClick: () -> Unit,

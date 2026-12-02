@@ -198,7 +198,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (showProgress) dialog = Dialog.Progress else busy = true
         val j = SZJob(exe, args, pw ?: password, ctx.cacheDir)
         job = j
-        val r = j.run { p, d ->
+        val r = j.execute { p, d ->
             viewModelScope.launch {
                 progress = p
                 if (d.isNotEmpty()) progressDetail = d
@@ -210,7 +210,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Returns true on success. Handles password prompts, cancellation and errors. */
-    private fun check(r: SZResult, retry: () -> Unit): Boolean {
+    private fun handle(r: SZResult, retry: () -> Unit): Boolean {
         if (r.needsPassword) {
             val had = password != null
             password = null
@@ -285,7 +285,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (!keepPassword) password = null
         viewModelScope.launch {
             val r = perform(R.string.prog_opening, listOf("l", "-slt", "-sccUTF-8", "--", f.path), showProgress = false)
-            if (!check(r) { open(f, keepPassword = true) }) return@launch
+            if (!handle(r) { open(f, keepPassword = true) }) return@launch
             val listing = withContext(Dispatchers.Default) { SevenZipParser.parse(r.out) }
             headersEncrypted = keepPassword && password != null
             load(listing, f)
@@ -423,7 +423,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val dir = Storage.newWorkDir(ctx)
         val r = perform(R.string.prog_extracting,
             listOf("x", "-o" + dir.path, "-y", "-spd", "-sccUTF-8", "-bsp1", "-bso0", "--", a.path) + items.map { it.path })
-        if (!check(r) {}) return null
+        if (!handle(r) {}) return null
         return dir
     }
 
@@ -484,7 +484,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             val args = listOf("x", "-o" + o.dest.path, o.overwrite.flag, "-y", "-spd", "-sccUTF-8",
                 "-bsp1", "-bso0", "--", a.path) + paths
             val r = perform(R.string.prog_extracting, args)
-            if (!check(r) { extract(o.copy(password = "")) }) return@launch
+            if (!handle(r) { extract(o.copy(password = "")) }) return@launch
             selection = emptySet()
             snack = Snack(R.string.done_extracted, o.dest.path, R.string.show) {
                 closeArchive()
@@ -508,7 +508,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                     open(a)
                     return@launch
                 }
-                if (!check(r) {}) return@launch
+                if (!handle(r) {}) return@launch
             }
             fileSelection = emptySet()
             refreshFiles()
@@ -524,7 +524,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             val r = perform(R.string.prog_testing, listOf("t", "-sccUTF-8", "-bsp1", "-bso0", "--", a.path))
-            if (!check(r) { test() }) return@launch
+            if (!handle(r) { test() }) return@launch
             dialog = Dialog.MessageRes(R.string.test_title, R.string.test_ok)
         }
     }
@@ -536,7 +536,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val r = perform(R.string.prog_deleting,
                 listOf("d", "-spd", "-sccUTF-8", "-bsp1", "-bso0") + updateCryptoArgs + listOf("--", a.path) + paths)
-            if (!check(r) { deleteSelected() }) return@launch
+            if (!handle(r) { deleteSelected() }) return@launch
             reload()
         }
     }
@@ -558,7 +558,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             o.dir.mkdirs()
             val r = perform(R.string.prog_compressing, args, pw = if (usePw) o.password else "")
-            if (!check(r) {}) return@launch
+            if (!handle(r) {}) return@launch
             fileSelection = emptySet()
             refreshFiles()
             val made = if (o.split.isEmpty()) dest else File(dest.path + ".001")

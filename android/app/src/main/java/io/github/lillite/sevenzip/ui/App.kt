@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.InsertDriveFile
+import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
@@ -166,7 +166,7 @@ fun iconFor(name: String, folder: Boolean): ImageVector {
             Icons.Outlined.Description
         "apk", "aab", "xapk" -> Icons.Outlined.Android
         "html", "htm", "js", "json", "xml", "kt", "java", "py", "c", "cpp", "h", "sh", "css" -> Icons.Outlined.Code
-        else -> if (isArchive(name)) Icons.Outlined.Archive else Icons.Outlined.InsertDriveFile
+        else -> if (isArchive(name)) Icons.Outlined.Archive else Icons.AutoMirrored.Outlined.InsertDriveFile
     }
 }
 

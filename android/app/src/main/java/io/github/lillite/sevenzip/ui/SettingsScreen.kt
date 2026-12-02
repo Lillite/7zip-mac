@@ -120,8 +120,8 @@ fun SettingsScreen(m: AppModel) {
             onDismissRequest = { langDialog = false },
             title = { Text(stringResource(R.string.settings_language)) },
             text = {
-                LazyColumn {
-                    items(options) { (tag, name) ->
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    options.forEach { (tag, name) ->
                         ListItem(
                             modifier = Modifier.clickable {
                                 langDialog = false

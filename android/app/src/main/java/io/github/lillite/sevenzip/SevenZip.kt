@@ -57,7 +57,7 @@ class SZJob(
         process?.destroy()
     }
 
-    suspend fun run(onProgress: (Float, String) -> Unit = { _, _ -> }): SZResult =
+    suspend fun execute(onProgress: (Float, String) -> Unit = { _, _ -> }): SZResult =
         withContext(Dispatchers.IO) {
             val p = try {
                 ProcessBuilder(listOf(exe) + args)
