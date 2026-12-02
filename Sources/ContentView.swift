@@ -228,7 +228,7 @@ struct FileTable: View {
                 }
                 .help(e.path)
             }
-            .width(min: 180, ideal: 300)
+            .width(min: 160, ideal: 240)
             TableColumn(L("col.size"), value: \.sizeSort) { e in
                 Text(fmtBytes(e.size)).monospacedDigit()
                     .frame(maxWidth: .infinity, alignment: .trailing)
@@ -246,7 +246,7 @@ struct FileTable: View {
             TableColumn(L("col.modified"), value: \.dateSort) { e in
                 Text(fmtDate(e.modified)).foregroundStyle(.secondary)
             }
-            .width(min: 120, ideal: 160)
+            .width(min: 110, ideal: 140)
         } rows: {
             ForEach(m.visible) { e in
                 TableRow(e).itemProvider { m.dragProvider(e) }
