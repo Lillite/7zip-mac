@@ -21,6 +21,20 @@ Configuration requise : Android 8 ou plus récent, processeur ARM 64 ou 32 bits 
 
 L'empreinte SHA-256 de l'APK est publiée dans la release.
 
+## Sécurité
+
+- Aucune permission réseau : l'app ne peut rien envoyer sur Internet. Seule permission demandée : l'accès aux fichiers.
+- Le moteur 7-Zip refuse les chemins qui sortent du dossier de destination (`../`, chemins absolus) et ignore les
+  liens symboliques dangereux ; un fichier ouvert depuis une archive n'est montré que s'il est bien dans le dossier privé.
+- Le mot de passe est transmis à 7zz par l'entrée standard, jamais en argument de ligne de commande.
+- Les fichiers ouverts ou partagés depuis une archive sont extraits dans un dossier privé de l'app,
+  effacé à la fermeture de l'archive et au démarrage.
+- Un APK contenu dans une archive n'est jamais installé sans un avertissement, puis la confirmation d'Android.
+- Les liens `file://` envoyés par d'autres apps ne sont acceptés que vers le stockage partagé, jamais vers les données privées
+  d'une app ; les fichiers ne sont exposés aux autres apps que pour l'ouverture ou le partage demandés.
+- Compilation : sources 7-Zip épinglées par commit, actions GitHub épinglées par SHA, wrapper Gradle vérifié auprès de gradle.org,
+  droits d'écriture limités au job de publication, empreinte SHA-256 de l'APK et du certificat de signature publiées.
+
 ## Compiler
 
 Le workflow `.github/workflows/android.yml` fait tout :

@@ -15,6 +15,8 @@
     <string name="add_password">Kata laluan</string>
     <string name="add_split">Pisah</string>
     <string name="add_title">Arkib baharu</string>
+    <string name="apk_msg">Fail ini memasang apl Android. Pasang hanya apl daripada sumber yang dipercayai.</string>
+    <string name="apk_title">Pasang apl?</string>
     <string name="cancel">Batal</string>
     <string name="close">Tutup</string>
     <string name="col_modified">Diubah suai</string>

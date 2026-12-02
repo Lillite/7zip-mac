@@ -100,6 +100,15 @@ fun Dialogs(m: AppModel) {
         Dialog.License -> LicenseDialog(m)
         is Dialog.Message -> MessageDialog(m, stringResource(d.title), d.text)
         is Dialog.MessageRes -> MessageDialog(m, stringResource(d.title), stringResource(d.text))
+        is Dialog.Confirm -> AlertDialog(
+            onDismissRequest = { m.dialog = null },
+            title = { Text(stringResource(d.title)) },
+            text = { Text(stringResource(d.text)) },
+            confirmButton = {
+                TextButton(onClick = { m.dialog = null; d.onConfirm() }) { Text(stringResource(R.string.open)) }
+            },
+            dismissButton = { TextButton(onClick = { m.dialog = null }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
 }
 
@@ -284,6 +293,7 @@ private fun ExtractSheet(m: AppModel) {
             OutlinedTextField(
                 value = dest.name,
                 onValueChange = { v -> dest = File(dest.parentFile, v.replace('/', '_')) },
+                isError = dest.name.isBlank() || dest.name == "." || dest.name == "..",
                 label = { Text(stringResource(R.string.ext_folder)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -307,7 +317,7 @@ private fun ExtractSheet(m: AppModel) {
             if (askPw) PasswordField(password, { password = it }, stringResource(R.string.ext_password_ph))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 TextButton(onClick = { m.dialog = null }) { Text(stringResource(R.string.cancel)) }
-                Button(onClick = {
+                Button(enabled = Storage.safeName(dest.name, "") == dest.name, onClick = {
                     m.dialog = null
                     m.extract(ExtractOptions(dest, onlySel && m.selection.isNotEmpty(), overwrite, password))
                 }) {

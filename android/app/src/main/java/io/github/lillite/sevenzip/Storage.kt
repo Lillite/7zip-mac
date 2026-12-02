@@ -49,7 +49,24 @@ object Storage {
 
     fun cleanWork(ctx: Context) {
         File(ctx.cacheDir, "work").deleteRecursively()
-        File(ctx.cacheDir, "incoming").deleteRecursively()
+    }
+
+    /** Copies of shared documents, kept while their archive is open. */
+    fun cleanIncoming(ctx: Context, keep: File? = null) {
+        val dir = File(ctx.cacheDir, "incoming")
+        dir.listFiles()?.forEach { d -> if (keep == null || !keep.path.startsWith(d.path + "/")) d.deleteRecursively() }
+    }
+
+    /** A file name typed by the user or given by another app, made safe to use inside a folder. */
+    fun safeName(name: String, fallback: String): String {
+        val s = name.replace('/', '_').replace('\u0000', '_').trim()
+        return if (s.isEmpty() || s == "." || s == "..") fallback else s
+    }
+
+    /** Shared storage only: never a file of this app (or of another app) under /data. */
+    fun isSharedStorage(f: File): Boolean {
+        val p = try { f.canonicalPath } catch (_: Exception) { return false }
+        return p.startsWith("/storage/") || p.startsWith(root.canonicalPath + "/")
     }
 
     /** Turns a folder picked with ACTION_OPEN_DOCUMENT_TREE into a real path. */
@@ -71,9 +88,13 @@ object Storage {
      * work. Otherwise copies the document into the private cache.
      */
     fun resolve(ctx: Context, uri: Uri): File? {
-        if (uri.scheme == ContentResolver.SCHEME_FILE) return uri.path?.let { File(it) }
+        if (uri.scheme == ContentResolver.SCHEME_FILE) {
+            // Another app could point file:// at this app's private files: only shared storage is accepted.
+            return uri.path?.let { File(it) }?.takeIf { isSharedStorage(it) && it.isFile }
+        }
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT) return null
         if (hasAccess(ctx)) {
-            realPath(ctx, uri)?.let { if (it.canRead()) return it }
+            realPath(ctx, uri)?.let { if (isSharedStorage(it) && it.isFile && it.canRead()) return it }
         }
         return copyToCache(ctx, uri)
     }
@@ -111,7 +132,7 @@ object Storage {
     }
 
     private fun copyToCache(ctx: Context, uri: Uri): File? {
-        val name = displayName(ctx, uri).replace('/', '_')
+        val name = safeName(displayName(ctx, uri), "archive")
         val dir = File(ctx.cacheDir, "incoming/" + UUID.randomUUID().toString()).apply { mkdirs() }
         val out = File(dir, name)
         return try {

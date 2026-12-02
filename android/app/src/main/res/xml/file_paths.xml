@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
+    <!-- Files extracted to open or share them -->
     <cache-path name="tmp" path="work/" />
-    <!-- Files opened from the Files tab (internal storage, SD cards) -->
-    <root-path name="root" path="/" />
+    <!-- Files opened from the Files tab: shared storage only (internal storage, SD cards), never /data -->
+    <root-path name="storage" path="storage/" />
 </paths>
