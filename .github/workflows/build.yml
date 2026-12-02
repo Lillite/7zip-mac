@@ -74,6 +74,8 @@ jobs:
           tar -xzf rarcorpus/rarfile-4.2.tar.gz -C rarcorpus
           n=0; fail=0
           for f in rarcorpus/rarfile-4.2/test/files/*.rar; do
+            # Later volumes are read through the first one (.part1.rar), not opened alone.
+            case "$f" in *.part[2-9].rar) continue ;; esac
             n=$((n + 1))
             if ! printf 'password\npassword\npassword\n' | "$SZ" t -bso0 -bse0 "$f"; then
               echo "FAILED: $f"; fail=$((fail + 1))
