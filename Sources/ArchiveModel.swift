@@ -311,8 +311,11 @@ final class ArchiveModel: ObservableObject {
         for f in files {
             var p = f.parent
             while !p.isEmpty {
-                folders[p]?.size = (folders[p]?.size ?? 0) + (f.size ?? 0)
-                if let pk = f.packed { folders[p]?.packed = (folders[p]?.packed ?? 0) + pk }
+                if var dir = folders[p] {
+                    dir.size = (dir.size ?? 0) + (f.size ?? 0)
+                    if let pk = f.packed { dir.packed = (dir.packed ?? 0) + pk }
+                    folders[p] = dir
+                }
                 p = (p as NSString).deletingLastPathComponent
             }
         }
