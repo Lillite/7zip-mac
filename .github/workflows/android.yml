@@ -118,6 +118,9 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # avdmanager and the emulator must look in the same place
+      ANDROID_AVD_HOME: /home/runner/.android/avd
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -139,10 +142,11 @@ jobs:
         run: |
           SDK="$ANDROID_HOME"
           export PATH="$SDK/cmdline-tools/latest/bin:$PATH"
+          mkdir -p "$ANDROID_AVD_HOME"
           yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager --install "system-images;android-34;google_apis;x86_64" "emulator" "platform-tools" | tail -3
+          sdkmanager --install "system-images;android-34;google_apis;x86_64" "emulator" "platform-tools" | tail -1
           echo no | avdmanager create avd -n t -k "system-images;android-34;google_apis;x86_64" -d pixel_6 --force
-          ls ~/.android/avd ~/.config/.android/avd 2>/dev/null || true
+          ls "$ANDROID_AVD_HOME"
 
       - name: Start emulator
         timeout-minutes: 8
