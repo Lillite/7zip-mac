@@ -36,7 +36,7 @@ make -C upstream/CPP/7zip/Bundles/Alone2 -f ../../cmpl_mac_arm64.mak
 scripts/build-app.sh upstream/CPP/7zip/Bundles/Alone2/b/m_arm64/7zz 1.0.0 26.06
 ```
 
-Pousser un tag `vX.Y.Z` publie automatiquement une Release avec le DMG.
+Changer le numéro dans `VERSION` (ou pousser un tag `vX.Y.Z`) publie automatiquement une Release avec le DMG.
 
 Les traductions sont dans `scripts/strings.tsv` ; `python3 scripts/gen_strings.py` régénère les fichiers `Resources/*.lproj`.
 
